@@ -18,6 +18,13 @@
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>PackSnap DO — Warehouse Packing &amp; Waybill</title>
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (reg) { reg.unregister(); });
+        }).catch(function () {});
+      }
+    </script>
   </head>
   <body class="bg-slate-100 antialiased">
     <div id="root"></div>
