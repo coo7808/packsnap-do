@@ -6,9 +6,9 @@ import {
   Plus,
   Minus,
   Trash2,
-  Clock,
   Send,
   Loader2,
+  Ban,
 } from 'lucide-react';
 import { AnalyzedOrder, DoItem } from '../types';
 import { computeItemStatus } from '../services/geminiService';
@@ -16,24 +16,36 @@ import { computeItemStatus } from '../services/geminiService';
 interface VerificationViewProps {
   order: AnalyzedOrder;
   photoSummaryText: string;
-  savingPending: boolean;
+  sending: boolean;
   onChangeOrder: (updated: AnalyzedOrder) => void;
-  onBackToPhotos: () => void;
-  onSavePending: () => void;
-  onProceedWithWaybill: () => void;
+  onBack: () => void;
+  onSend: () => void;
+  /** Extra content shown above the Send button (e.g. add photos & re-check). */
+  recheckSlot?: React.ReactNode;
 }
 
 export const VerificationView: React.FC<VerificationViewProps> = ({
   order,
   photoSummaryText,
-  savingPending,
+  sending,
   onChangeOrder,
-  onBackToPhotos,
-  onSavePending,
-  onProceedWithWaybill,
+  onBack,
+  onSend,
+  recheckSlot,
 }) => {
   const matchedCount = order.items.filter((i) => i.status === 'MATCH').length;
   const issueCount = order.items.length - matchedCount;
+
+  // Block sending unless every DO line matches.
+  let blockReason = '';
+  if (order.items.length === 0) {
+    blockReason = 'No items on this order yet. Add the items before sending.';
+  } else if (issueCount > 0) {
+    blockReason = `${issueCount} item${issueCount === 1 ? '' : 's'} not matching. Fix the packing and snap again, or correct the packed qty if the AI miscounted.`;
+  } else if (!order.do_number.trim()) {
+    blockReason = `Enter the ${order.doc_type === 'SO' ? 'Sales Order' : 'DO'} Number before sending.`;
+  }
+  const canSend = !blockReason && !sending;
 
   const updateField = <K extends keyof AnalyzedOrder>(key: K, value: AnalyzedOrder[K]) => {
     onChangeOrder({ ...order, [key]: value });
@@ -76,12 +88,12 @@ export const VerificationView: React.FC<VerificationViewProps> = ({
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={onBackToPhotos}
-          disabled={savingPending}
+          onClick={onBack}
+          disabled={sending}
           className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Photos</span>
+          <span>Back to list</span>
         </button>
         <span className="text-xs font-medium text-slate-500">{photoSummaryText}</span>
       </div>
@@ -89,22 +101,44 @@ export const VerificationView: React.FC<VerificationViewProps> = ({
       {/* Editable DO Fields */}
       <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900">Verify Delivery Order</h2>
+          <h2 className="text-base font-bold text-slate-900">Verify Order</h2>
           <span className="text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">
             Tap to edit
           </span>
         </div>
 
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">
+            Document Type
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            {(['DO', 'SO'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => updateField('doc_type', t)}
+                className={`min-h-[44px] rounded-xl text-sm font-bold border ${
+                  order.doc_type === t
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                {t === 'DO' ? 'Delivery Order' : 'Sales Order'}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">
-              DO Number *
+              {order.doc_type === 'SO' ? 'SO Number *' : 'DO Number *'}
             </label>
             <input
               type="text"
               value={order.do_number}
               onChange={(e) => updateField('do_number', e.target.value)}
-              placeholder="DO-0001"
+              placeholder={order.doc_type === 'SO' ? 'SO-0001' : 'DO-0001'}
               className="w-full min-h-[46px] px-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -337,33 +371,29 @@ export const VerificationView: React.FC<VerificationViewProps> = ({
         )}
       </section>
 
-      {/* Two Completion Paths */}
-      <section className="space-y-3 pt-2">
-        <button
-          type="button"
-          onClick={onProceedWithWaybill}
-          disabled={savingPending}
-          className="w-full min-h-[56px] rounded-2xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 inline-flex items-center justify-center gap-2 px-4 shadow-md"
-        >
-          <Send className="w-5 h-5 shrink-0" />
-          <span>Waybill Ready → Snap &amp; Send Now</span>
-        </button>
+      {recheckSlot}
 
+      {/* Send to Staff 2 (blocked unless everything matches) */}
+      <section className="space-y-3 pt-2">
+        {blockReason && (
+          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+            <Ban className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{blockReason}</span>
+          </div>
+        )}
         <button
           type="button"
-          onClick={onSavePending}
-          disabled={savingPending}
-          className="w-full min-h-[54px] rounded-2xl bg-amber-500 text-slate-950 text-sm font-bold hover:bg-amber-400 active:bg-amber-600 disabled:opacity-60 inline-flex items-center justify-center gap-2 px-4 shadow-sm"
+          onClick={onSend}
+          disabled={!canSend}
+          className="w-full min-h-[58px] rounded-2xl bg-emerald-600 text-white text-base font-bold hover:bg-emerald-700 active:bg-emerald-800 disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2 px-4 shadow-md"
         >
-          {savingPending ? (
+          {sending ? (
             <Loader2 className="w-5 h-5 animate-spin shrink-0" />
           ) : (
-            <Clock className="w-5 h-5 shrink-0" />
+            <Send className="w-5 h-5 shrink-0" />
           )}
           <span>
-            {savingPending
-              ? 'Uploading to Drive & Sheet...'
-              : 'Waybill Not Ready → Save as Pending'}
+            {sending ? 'Uploading to Drive & Sheet...' : 'All Match → Send to Waybill'}
           </span>
         </button>
       </section>

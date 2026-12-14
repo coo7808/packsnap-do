@@ -4,7 +4,7 @@ import { photoToFile } from './imageCompression';
 export function buildWhatsAppSummary(order: Omit<ShareOrderData, 'photos'>): string {
   const lines: string[] = [
     '*PACKING & DISPATCH VERIFICATION*',
-    `*DO Number:* ${order.do_number || '-'}`,
+    `*${order.doc_type === 'SO' ? 'SO' : 'DO'} Number:* ${order.do_number || '-'}`,
     `*Customer:* ${order.customer_name || '-'}`,
     `*Date:* ${order.date || '-'}`,
   ];

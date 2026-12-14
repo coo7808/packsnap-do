@@ -103,5 +103,8 @@ Then upload the generated `dist/` folder via **Workers & Pages → Create → Pa
    - Tap **Save Settings**.
 
 You are ready to pack!
-- **Packing Staff** use **Tab 1 (New Packing)** to snap DO, items, and packed carton photos, verify quantities, and either save as `PENDING WAYBILL` or complete immediately.
-- **Logistics Staff** use **Tab 2 (Pending Waybill)** to pick pending orders, snap the waybill, and share the verified summary + photos to your PIC on WhatsApp.
+- **Staff 1** uses **Tab 1 (Check Items)**: snap the DO and the items, then tap **Match with AI → Next DO**. The AI checks in the background, so Staff 1 can snap the next DO straight away. Checked DOs appear at the top of the tab. Tap one that is all green to **Send to Waybill**. Sending is blocked while any item does not match: fix the packing and use **Add item photos & re-check**, or correct the packed qty if the AI miscounted.
+  - Checked DOs that are not sent yet live only on that phone. Send them before closing the app.
+- **Staff 2** uses **Tab 2 (Waybill & Send)**: tap a DO, optionally snap the front of the opened parcel, snap the waybill (AI reads courier & tracking no.), then tap **Stuck & Sent → Share to PIC** to share on WhatsApp. A wrong DO can be removed with **Delete this DO**. Its Sheet row is removed and its photos go to Google Drive Trash.
+
+> **After this update:** paste the new `google-apps-script/Code.gs` into Apps Script and redeploy (**Deploy → Manage deployments → Edit → Version: New version → Deploy**). The Delete button will not work until you do.

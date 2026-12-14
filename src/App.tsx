@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { PackagePlus, Truck } from 'lucide-react';
+import { ClipboardCheck, Truck } from 'lucide-react';
 import { AppSettings, ToastMessage } from './types';
 import { getSettings, hasRequiredSettings, saveSettings } from './utils/storage';
 import { Header } from './components/Header';
@@ -15,6 +15,7 @@ export const App: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(() => getSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [checkAttention, setCheckAttention] = useState(0);
   const toastTimerRef = useRef<number | null>(null);
 
   const notify = useCallback(
@@ -56,6 +57,7 @@ export const App: React.FC = () => {
             settings={settings}
             onOpenSettings={() => setSettingsOpen(true)}
             onNotify={notify}
+            onAttentionCountChange={setCheckAttention}
           />
         </div>
 
@@ -83,8 +85,17 @@ export const App: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <PackagePlus className="w-5 h-5" />
-            <span>New Packing</span>
+            <ClipboardCheck className="w-5 h-5" />
+            <span>1. Check Items</span>
+            {checkAttention > 0 && (
+              <span
+                className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${
+                  activeTab === 'packing' ? 'bg-white text-blue-700' : 'bg-rose-600 text-white'
+                }`}
+              >
+                {checkAttention}
+              </span>
+            )}
           </button>
 
           <button
@@ -97,7 +108,7 @@ export const App: React.FC = () => {
             }`}
           >
             <Truck className="w-5 h-5" />
-            <span>Pending Waybill</span>
+            <span>2. Waybill &amp; Send</span>
           </button>
         </div>
       </nav>

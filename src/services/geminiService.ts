@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
-import { AnalyzedOrder, CapturedPhoto, DoItem, DoMatchStatus, WaybillInfo } from '../types';
+import { AnalyzedOrder, CapturedPhoto, DocType, DoItem, DoMatchStatus, WaybillInfo } from '../types';
 
 export const GEMINI_MODEL = 'gemini-3.8-flash';
 
@@ -32,7 +32,7 @@ export async function analyzeDoAndItems(
     throw new Error('Gemini API key is missing. Open Settings to paste your key.');
   }
   if (doPhotos.length === 0) {
-    throw new Error('Please capture at least 1 Delivery Order (DO) photo.');
+    throw new Error('Please capture at least 1 DO or Sales Order photo.');
   }
   if (itemPhotos.length === 0) {
     throw new Error('Please capture at least 1 Item / Box Label photo.');
@@ -44,26 +44,28 @@ export async function analyzeDoAndItems(
     {
       text: [
         'You are a warehouse receiving and packing verification assistant.',
-        'Carefully read the Delivery Order (DO) photo(s) to extract:',
-        '- do_number (the Delivery Order number / reference)',
+        'The order document photo(s) can be EITHER a Delivery Order (DO) OR a Sales Order (SO).',
+        'Carefully read the order document photo(s) to extract:',
+        '- doc_type: "SO" if the document is a Sales Order (titled Sales Order / SO / Sales Confirmation), otherwise "DO"',
+        '- do_number (the DO number or Sales Order number printed on the document)',
         '- date (order or delivery date, prefer YYYY-MM-DD if clear, otherwise exact printed date)',
         '- customer_name',
         '- delivery_address',
-        '- Every line item on the DO and its ordered quantity (do_qty).',
+        '- Every line item on the document and its ordered quantity (do_qty).',
         '',
-        'Then inspect the Item / Box Label photo(s) to count the actual physical items or box label quantities present (detected_qty) for each DO line item.',
+        'Then inspect the Item / Box Label photo(s) to count the actual physical items or box label quantities present (detected_qty) for each line item on the document.',
         'Compare do_qty vs detected_qty:',
         '- "MATCH" if detected_qty equals do_qty',
         '- "MISSING" if detected_qty is 0 while do_qty > 0',
         '- "MISMATCH" if detected_qty differs from do_qty (shortage or overage)',
-        'If there are extra physical items not on the DO, include them with do_qty: 0 and status: "MISMATCH".',
+        'If there are extra physical items not on the document, include them with do_qty: 0 and status: "MISMATCH".',
         'Keep notes concise (e.g. "Short 1 unit", "Label blurred", or "" if clear).',
       ].join('\n'),
     },
   ];
 
   doPhotos.forEach((photo, idx) => {
-    parts.push({ text: `Delivery Order (DO) Photo ${idx + 1}:` });
+    parts.push({ text: `Order Document (DO or Sales Order) Photo ${idx + 1}:` });
     parts.push({
       inlineData: {
         mimeType: photo.mimeType,
@@ -90,7 +92,12 @@ export async function analyzeDoAndItems(
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          do_number: { type: Type.STRING, description: 'Delivery Order number or reference ID.' },
+          doc_type: {
+            type: Type.STRING,
+            enum: ['DO', 'SO'],
+            description: 'DO for Delivery Order, SO for Sales Order.',
+          },
+          do_number: { type: Type.STRING, description: 'Delivery Order or Sales Order number.' },
           date: { type: Type.STRING, description: 'Order or delivery date.' },
           customer_name: { type: Type.STRING, description: 'Recipient or customer company name.' },
           delivery_address: { type: Type.STRING, description: 'Full delivery address.' },
@@ -114,7 +121,7 @@ export async function analyzeDoAndItems(
             },
           },
         },
-        required: ['do_number', 'date', 'customer_name', 'delivery_address', 'items'],
+        required: ['doc_type', 'do_number', 'date', 'customer_name', 'delivery_address', 'items'],
       },
     },
   });
@@ -125,6 +132,7 @@ export async function analyzeDoAndItems(
   }
 
   const parsed = JSON.parse(rawText) as {
+    doc_type?: string;
     do_number?: string;
     date?: string;
     customer_name?: string;
@@ -151,7 +159,10 @@ export async function analyzeDoAndItems(
     };
   });
 
+  const docType: DocType = (parsed.doc_type ?? '').toUpperCase().trim() === 'SO' ? 'SO' : 'DO';
+
   return {
+    doc_type: docType,
     do_number: (parsed.do_number ?? '').trim(),
     date: (parsed.date ?? '').trim() || new Date().toISOString().slice(0, 10),
     customer_name: (parsed.customer_name ?? '').trim(),

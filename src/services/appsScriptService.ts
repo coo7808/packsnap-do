@@ -118,6 +118,7 @@ export async function createOrderInBackend(params: {
 }): Promise<CreateOrderResponse> {
   return postToAppsScript<CreateOrderResponse>(params.appsScriptUrl, {
     action: 'create_order',
+    doc_type: params.order.doc_type,
     do_number: params.order.do_number,
     date: params.order.date,
     customer_name: params.order.customer_name,
@@ -145,6 +146,18 @@ export async function completePendingOrderInBackend(params: {
     courier_name: params.courier_name,
     tracking_number: params.tracking_number,
     photos: serializePhotos(params.waybillPhotos),
+  });
+}
+
+export async function deleteOrderInBackend(params: {
+  appsScriptUrl: string;
+  order: PendingOrder;
+}): Promise<ApiBaseResponse & { do_number: string }> {
+  return postToAppsScript<ApiBaseResponse & { do_number: string }>(params.appsScriptUrl, {
+    action: 'delete_order',
+    rowIndex: params.order.rowIndex,
+    do_number: params.order.do_number,
+    drive_folder_id: params.order.drive_folder_id,
   });
 }
 

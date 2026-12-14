@@ -41,7 +41,8 @@ var HEADERS = [
   'Tracking Number',
   'Drive Folder ID',
   'Drive Folder URL',
-  'Completed At'
+  'Completed At',
+  'Doc Type'
 ];
 
 function jsonResponse_(obj) {
@@ -69,6 +70,9 @@ function getOrCreateSheet_() {
     sheet.appendRow(HEADERS);
     sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
+  } else if (sheet.getRange(1, HEADERS.length).getValue() === '') {
+    // Older sheet: add any new header columns (e.g. Doc Type) without touching data.
+    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
   }
   return sheet;
 }
@@ -157,7 +161,8 @@ function findPendingRowIndex_(sheet, rowIndexHint, doNumber) {
 /**
  * Handles POST requests:
  * 1) action: "create_order" -> creates Drive folder, saves photos, appends Sheet row.
- * 2) action: "complete_waybill" -> saves waybill photo to existing Drive folder, updates Sheet row to COMPLETED.
+ * 2) action: "complete_waybill" -> saves waybill + opened-parcel photos to existing Drive folder, updates Sheet row to COMPLETED.
+ * 3) action: "delete_order" -> deletes a PENDING WAYBILL row and moves its Drive folder to Trash.
  */
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -199,7 +204,8 @@ function doPost(e) {
         String(payload.tracking_number || ''),
         orderFolder.getId(),
         orderFolder.getUrl(),
-        status === 'COMPLETED' ? nowIso : ''
+        status === 'COMPLETED' ? nowIso : '',
+        String(payload.doc_type || 'DO').toUpperCase() === 'SO' ? 'SO' : 'DO'
       ];
 
       sheet.appendRow(rowValues);
@@ -247,6 +253,38 @@ function doPost(e) {
         drive_folder_id: folder.getId(),
         drive_folder_url: folder.getUrl()
       });
+    }
+
+    if (action === 'delete_order') {
+      var delDo = String(payload.do_number || '').trim();
+      var delRow = findPendingRowIndex_(sheet, Number(payload.rowIndex || 0), delDo);
+      if (delRow === -1) {
+        return jsonResponse_({
+          ok: false,
+          error: 'Could not find a pending order for DO: ' + delDo + ' (maybe already deleted or shipped).'
+        });
+      }
+
+      // Only pending orders can be deleted — never a shipped one.
+      var delStatus = String(sheet.getRange(delRow, 8).getValue() || '').trim().toUpperCase();
+      if (delStatus !== 'PENDING WAYBILL') {
+        return jsonResponse_({ ok: false, error: 'Only pending orders can be deleted.' });
+      }
+
+      // Move the order's photo folder to Google Drive Trash (recoverable for 30 days).
+      var delFolderId = String(
+        payload.drive_folder_id || sheet.getRange(delRow, 11).getValue() || ''
+      ).trim();
+      if (delFolderId) {
+        try {
+          DriveApp.getFolderById(delFolderId).setTrashed(true);
+        } catch (trashErr) {
+          // Folder already gone — still remove the Sheet row.
+        }
+      }
+
+      sheet.deleteRow(delRow);
+      return jsonResponse_({ ok: true, do_number: delDo });
     }
 
     return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action });
@@ -304,6 +342,7 @@ function doGet(e) {
 
         pendingOrders.push({
           rowIndex: i + 2,
+          doc_type: String(row[13] || 'DO').toUpperCase() === 'SO' ? 'SO' : 'DO',
           created_at: String(row[0] || ''),
           do_number: String(row[1] || ''),
           date: String(row[2] || ''),

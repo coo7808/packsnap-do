@@ -12,6 +12,7 @@ import {
 import { AppSettings, CapturedPhoto, PendingOrder, ShareOrderData } from '../types';
 import {
   completePendingOrderInBackend,
+  deleteOrderInBackend,
   fetchOrderPhotos,
   fetchPendingOrders,
 } from '../services/appsScriptService';
@@ -34,6 +35,7 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<PendingOrder | null>(null);
   const [completing, setCompleting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [shareOrder, setShareOrder] = useState<ShareOrderData | null>(null);
 
   const loadPendingOrders = useCallback(async () => {
@@ -71,6 +73,7 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
 
   const handleCompleteWaybill = async (data: {
     waybillPhotos: CapturedPhoto[];
+    parcelPhotos: CapturedPhoto[];
     courier_name: string;
     tracking_number: string;
   }) => {
@@ -80,30 +83,13 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
       const res = await completePendingOrderInBackend({
         appsScriptUrl: settings.appsScriptUrl,
         order: selectedOrder,
-        waybillPhotos: data.waybillPhotos,
+        waybillPhotos: [...data.parcelPhotos, ...data.waybillPhotos],
         courier_name: data.courier_name,
         tracking_number: data.tracking_number,
       });
 
-      // Fetch saved CARTON_ photo(s) from Drive for Customer-Facing WhatsApp share
-      let cartonPhotos: CapturedPhoto[] = [];
-      try {
-        cartonPhotos = await fetchOrderPhotos({
-          appsScriptUrl: settings.appsScriptUrl,
-          folderId: res.drive_folder_id || selectedOrder.drive_folder_id,
-          doNumber: selectedOrder.do_number,
-          types: ['CARTON_'],
-        });
-      } catch (fetchErr) {
-        onNotify(
-          fetchErr instanceof Error
-            ? `Order completed, but could not load carton photo: ${fetchErr.message}`
-            : 'Order completed, but failed to fetch carton photo from Drive.',
-          'error'
-        );
-      }
-
       setShareOrder({
+        doc_type: selectedOrder.doc_type,
         do_number: selectedOrder.do_number,
         date: selectedOrder.date,
         customer_name: selectedOrder.customer_name,
@@ -111,13 +97,13 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
         items: selectedOrder.items,
         courier_name: data.courier_name,
         tracking_number: data.tracking_number,
-        photos: [...cartonPhotos, ...data.waybillPhotos],
+        photos: [...data.parcelPhotos, ...data.waybillPhotos],
         driveFolderId: res.drive_folder_id || selectedOrder.drive_folder_id,
         driveFolderUrl: res.drive_folder_url || selectedOrder.drive_folder_url,
       });
 
       setSelectedOrder(null);
-      onNotify(`Order ${selectedOrder.do_number} marked COMPLETED!`, 'success');
+      onNotify(`Order ${selectedOrder.do_number} marked SENT!`, 'success');
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : 'Failed to complete waybill update.',
@@ -125,6 +111,29 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
       );
     } finally {
       setCompleting(false);
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!selectedOrder || !settings.appsScriptUrl) return;
+    setDeleting(true);
+    try {
+      await deleteOrderInBackend({
+        appsScriptUrl: settings.appsScriptUrl,
+        order: selectedOrder,
+      });
+      const deletedDo = selectedOrder.do_number;
+      setOrders((prev) =>
+        prev.filter((o) => !(o.rowIndex === selectedOrder.rowIndex && o.do_number === deletedDo))
+      );
+      setSelectedOrder(null);
+      onNotify(`${deletedDo} deleted.`, 'success');
+      // Row numbers shift after a delete, so reload the list from the Sheet.
+      loadPendingOrders();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete order.', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -181,9 +190,9 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
     <div className="space-y-4 pb-6">
       <div className="flex items-center justify-between px-1">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Pending Waybill</h2>
+          <h2 className="text-lg font-bold text-slate-900">Waybill &amp; Send</h2>
           <p className="text-xs text-slate-500">
-            Tap a packed order to snap its waybill &amp; share
+            Tap a checked order to snap the waybill, or delete it
           </p>
         </div>
         <button
@@ -205,7 +214,7 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search DO number, customer, or date..."
+          placeholder="Search DO / SO number, customer, or date..."
           className="w-full min-h-[48px] pl-10 pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
         />
       </div>
@@ -223,12 +232,12 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
           <p className="text-sm font-bold text-slate-700">
             {searchQuery.trim()
               ? 'No matching pending orders'
-              : 'No orders pending waybill'}
+              : 'No orders waiting for waybill'}
           </p>
           <p className="text-xs text-slate-500">
             {searchQuery.trim()
               ? 'Try clearing your search filter.'
-              : 'Packed cartons saved via "Save as Pending" will appear here.'}
+              : 'DOs sent from Check Items (Tab 1) will appear here.'}
           </p>
         </div>
       ) : (
@@ -249,11 +258,14 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-white">
+                    {order.doc_type || 'DO'}
+                  </span>
                   <span className="text-base font-bold text-slate-900 truncate">
                     {order.do_number}
                   </span>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                    PENDING WAYBILL
+                    READY FOR WAYBILL
                   </span>
                 </div>
 
@@ -286,8 +298,11 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
           doNumber={selectedOrder.do_number}
           customerName={selectedOrder.customer_name}
           geminiApiKey={settings.geminiApiKey}
-          submitLabel="Complete & Share to PIC"
+          submitLabel="Stuck & Sent → Share to PIC"
           submitting={completing}
+          items={selectedOrder.items}
+          onDelete={handleDeleteOrder}
+          deleting={deleting}
           onClose={() => setSelectedOrder(null)}
           onError={(msg) => onNotify(msg, 'error')}
           onSubmit={handleCompleteWaybill}

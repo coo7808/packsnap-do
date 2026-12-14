@@ -1,5 +1,8 @@
 export type PhotoCategory = 'DO' | 'ITEM' | 'CARTON' | 'WAYBILL';
 
+/** Order document photographed by Staff 1: Delivery Order or Sales Order. */
+export type DocType = 'DO' | 'SO';
+
 export type DoMatchStatus = 'MATCH' | 'MISMATCH' | 'MISSING';
 
 export interface CapturedPhoto {
@@ -22,6 +25,7 @@ export interface DoItem {
 }
 
 export interface AnalyzedOrder {
+  doc_type: DocType;
   do_number: string;
   date: string;
   customer_name: string;
@@ -38,6 +42,7 @@ export type OrderStatus = 'PENDING WAYBILL' | 'COMPLETED';
 
 export interface PendingOrder {
   rowIndex: number;
+  doc_type?: DocType;
   do_number: string;
   date: string;
   customer_name: string;
@@ -51,6 +56,7 @@ export interface PendingOrder {
 }
 
 export interface ShareOrderData {
+  doc_type?: DocType;
   do_number: string;
   date: string;
   customer_name: string;
@@ -61,6 +67,22 @@ export interface ShareOrderData {
   photos: CapturedPhoto[];
   driveFolderId?: string;
   driveFolderUrl?: string;
+}
+
+/**
+ * One DO being checked by Staff 1. The AI runs in the background so
+ * Staff 1 can start snapping the next DO straight away.
+ */
+export type CheckJobState = 'checking' | 'ready' | 'error';
+
+export interface CheckJob {
+  id: string;
+  createdAt: number;
+  doPhotos: CapturedPhoto[];
+  itemPhotos: CapturedPhoto[];
+  state: CheckJobState;
+  order?: AnalyzedOrder;
+  error?: string;
 }
 
 export interface AppSettings {

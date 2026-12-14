@@ -34,7 +34,7 @@ export const WhatsAppShareSheet: React.FC<WhatsAppShareSheetProps> = ({
   onDone,
   doneLabel = 'Done — Next Order',
 }) => {
-  // Unchecked by default: Customer-Facing Photos Only (Packed Carton + Waybill)
+  // Unchecked by default: Customer-Facing Photos Only (Opened Parcel + Waybill)
   const [includeDoAndItems, setIncludeDoAndItems] = useState(false);
   const [extraPhotos, setExtraPhotos] = useState<CapturedPhoto[]>([]);
   const [loadingExtra, setLoadingExtra] = useState(false);
@@ -126,7 +126,7 @@ export const WhatsAppShareSheet: React.FC<WhatsAppShareSheetProps> = ({
           </h2>
           <p className="text-xs text-emerald-800 mt-0.5">
             Order <strong>{order.do_number}</strong> is saved as{' '}
-            <strong>COMPLETED</strong>. 100% of photos are archived in Google Drive.
+            <strong>SENT</strong>. All photos are archived in Google Drive.
           </p>
           {order.driveFolderUrl && (
             <a
@@ -169,8 +169,8 @@ export const WhatsAppShareSheet: React.FC<WhatsAppShareSheetProps> = ({
             </h3>
             <p className="text-xs text-slate-500">
               {includeDoAndItems
-                ? 'Carton + Waybill + DO + Item photos'
-                : 'Customer-facing photos only (Packed Carton + Waybill)'}
+                ? 'Parcel + Waybill + DO + Item photos'
+                : 'Customer-facing photos only (Opened Parcel + Waybill)'}
             </p>
           </div>
           {loadingExtra && <Loader2 className="w-4 h-4 animate-spin text-blue-600" />}
@@ -189,7 +189,7 @@ export const WhatsAppShareSheet: React.FC<WhatsAppShareSheetProps> = ({
                   className="w-full h-full object-cover"
                 />
                 <span className="absolute bottom-0.5 left-0.5 right-0.5 bg-slate-900/75 text-white text-[9px] font-bold text-center py-0.5 rounded truncate px-1">
-                  {photo.category}
+                  {photo.category === 'CARTON' ? 'PARCEL' : photo.category}
                 </span>
               </div>
             ))}
