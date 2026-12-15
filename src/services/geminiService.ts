@@ -186,10 +186,18 @@ export async function extractWaybill(apiKey: string, waybillPhoto: CapturedPhoto
         parts: [
           {
             text: [
-              'Inspect this shipping waybill / consignment note photo.',
-              'Extract the courier/carrier name (e.g., J&T Express, DHL, PosLaju, Ninja Van, Lalamove, FedEx, GDEX, SPX) and the tracking number / AWB number.',
-              'Return empty string if unreadable.',
-            ].join(' '),
+              'This is a photo of a Malaysian shipping label / waybill / consignment note stuck on a parcel.',
+              'Extract:',
+              '1) courier_name: the courier brand printed on the label (e.g. DHL eCommerce, J&T Express, Pos Laju, Ninja Van, GDEX, SPX Express, City-Link, Flash Express, Lalamove, FedEx).',
+              '2) tracking_number: the shipment tracking / AWB / consignment number.',
+              'How to find the tracking number:',
+              '- It is almost always the long number or code printed directly under or above the main (largest) barcode, and is often repeated under a second barcode at the bottom.',
+              '- Copy it exactly, without spaces, asterisks or labels. Read every digit carefully.',
+              '- Do NOT return the postcode (POSKOD), phone numbers, weight, date, sender account, or routing codes (e.g. PDO, MYTIN1, NOR2, TI01).',
+              '- If no barcode number is readable, use a value labelled Tracking No., AWB, Consignment No., Shipment ID or Ref ID.',
+              '3) reference_id: any other reference code labelled Ref ID / Order ID (empty if none).',
+              'Only return empty strings if the label is truly unreadable.',
+            ].join('\n'),
           },
           {
             inlineData: {
@@ -206,7 +214,11 @@ export async function extractWaybill(apiKey: string, waybillPhoto: CapturedPhoto
         type: Type.OBJECT,
         properties: {
           courier_name: { type: Type.STRING, description: 'Shipping courier or carrier name.' },
-          tracking_number: { type: Type.STRING, description: 'Waybill / AWB tracking number.' },
+          tracking_number: {
+            type: Type.STRING,
+            description: 'Tracking number printed under the main barcode.',
+          },
+          reference_id: { type: Type.STRING, description: 'Other reference code, e.g. Ref ID.' },
         },
         required: ['courier_name', 'tracking_number'],
       },
@@ -218,9 +230,11 @@ export async function extractWaybill(apiKey: string, waybillPhoto: CapturedPhoto
     throw new Error('Gemini returned an empty waybill response.');
   }
 
-  const parsed = JSON.parse(rawText) as Partial<WaybillInfo>;
+  const parsed = JSON.parse(rawText) as Partial<WaybillInfo> & { reference_id?: string };
+  const clean = (v?: string) => (v ?? '').replace(/[\s*]+/g, '').trim();
   return {
     courier_name: (parsed.courier_name ?? '').trim(),
-    tracking_number: (parsed.tracking_number ?? '').trim(),
+    // Fall back to the Ref ID if no barcode number was found
+    tracking_number: clean(parsed.tracking_number) || clean(parsed.reference_id),
   };
 }

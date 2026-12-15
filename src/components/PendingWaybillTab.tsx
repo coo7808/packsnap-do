@@ -186,6 +186,7 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
     updateJob(job.id, { state: 'reading', error: undefined });
     let courier = '';
     let tracking = '';
+    let aiError = '';
     try {
       const info = await extractWaybill(
         settings.geminiApiKey,
@@ -193,15 +194,18 @@ export const PendingWaybillTab: React.FC<PendingWaybillTabProps> = ({
       );
       courier = info.courier_name.trim();
       tracking = info.tracking_number.trim();
-    } catch {
-      // fall through to manual entry
+    } catch (err) {
+      // fall through to manual entry, but show why
+      aiError = err instanceof Error ? err.message : String(err);
     }
     if (!tracking) {
       updateJob(job.id, {
         state: 'needs_tracking',
         courier_name: courier,
         tracking_number: '',
-        error: "AI couldn't read the tracking no.",
+        error: aiError
+          ? `AI error: ${aiError.slice(0, 140)}`
+          : "AI couldn't read the tracking no.",
       });
       onNotify(`${jobLabel(job)}: type the tracking no.`, 'error');
       return;
