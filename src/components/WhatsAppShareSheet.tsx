@@ -34,7 +34,7 @@ export const WhatsAppShareSheet: React.FC<WhatsAppShareSheetProps> = ({
   onDone,
   doneLabel = 'Done — Next Order',
 }) => {
-  // Unchecked by default: Customer-Facing Photos Only (Opened Parcel + Waybill)
+  // Unchecked by default: Customer-Facing Photos Only (Parcel Outside + Waybill)
   const [includeDoAndItems, setIncludeDoAndItems] = useState(false);
   const [extraPhotos, setExtraPhotos] = useState<CapturedPhoto[]>([]);
   const [loadingExtra, setLoadingExtra] = useState(false);
@@ -170,7 +170,7 @@ export const WhatsAppShareSheet: React.FC<WhatsAppShareSheetProps> = ({
             <p className="text-xs text-slate-500">
               {includeDoAndItems
                 ? 'Parcel + Waybill + DO + Item photos'
-                : 'Customer-facing photos only (Opened Parcel + Waybill)'}
+                : 'Customer-facing photos only (Parcel Outside + Waybill)'}
             </p>
           </div>
           {loadingExtra && <Loader2 className="w-4 h-4 animate-spin text-blue-600" />}

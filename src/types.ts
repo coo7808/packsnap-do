@@ -95,3 +95,25 @@ export interface ToastMessage {
   text: string;
   variant: 'info' | 'success' | 'error';
 }
+
+/**
+ * One parcel Staff 2 has marked "Stuck & Sent". The AI reads the waybill
+ * and the order is saved in the background so Staff 2 can do the next one.
+ */
+export type SendJobState = 'reading' | 'needs_tracking' | 'saving' | 'done' | 'error';
+
+export interface SendJob {
+  id: string;
+  /** One or more DO/SO packed together in one parcel under one waybill. */
+  orders: PendingOrder[];
+  waybillPhotos: CapturedPhoto[];
+  parcelPhotos: CapturedPhoto[];
+  state: SendJobState;
+  courier_name: string;
+  tracking_number: string;
+  error?: string;
+  /** Orders already marked sent (key = rowIndex-do_number → Sheet row). */
+  savedRows: Record<string, number>;
+  driveFolderId?: string;
+  driveFolderUrl?: string;
+}

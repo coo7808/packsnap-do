@@ -1,14 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, Sparkles, X, CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, X, CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
 import { CapturedPhoto, DoItem } from '../types';
 import { PhotoCaptureGroup } from './PhotoCaptureGroup';
 import { compressImageFile, formatBytes } from '../utils/imageCompression';
-import { extractWaybill } from '../services/geminiService';
 
 interface WaybillCaptureModalProps {
   doNumber: string;
   customerName: string;
-  geminiApiKey: string;
   submitLabel: string;
   submitting: boolean;
   /** Items checked by Staff 1, shown so Staff 2 knows what's inside. */
@@ -18,18 +16,13 @@ interface WaybillCaptureModalProps {
   deleting?: boolean;
   onClose: () => void;
   onError: (msg: string) => void;
-  onSubmit: (data: {
-    waybillPhotos: CapturedPhoto[];
-    parcelPhotos: CapturedPhoto[];
-    courier_name: string;
-    tracking_number: string;
-  }) => void;
+  /** Courier & tracking no. are read by AI in the background after submit. */
+  onSubmit: (data: { waybillPhotos: CapturedPhoto[]; parcelPhotos: CapturedPhoto[] }) => void;
 }
 
 export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
   doNumber,
   customerName,
-  geminiApiKey,
   submitLabel,
   submitting,
   items,
@@ -46,29 +39,11 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
   const [waybillPhotos, setWaybillPhotos] = useState<CapturedPhoto[]>([]);
-  const [courierName, setCourierName] = useState('');
-  const [trackingNumber, setTrackingNumber] = useState('');
-  const [extracting, setExtracting] = useState(false);
-
-  const runWaybillOcr = async (photo: CapturedPhoto) => {
-    setExtracting(true);
-    try {
-      const info = await extractWaybill(geminiApiKey, photo);
-      setCourierName(info.courier_name);
-      setTrackingNumber(info.tracking_number);
-    } catch (err) {
-      onError(
-        err instanceof Error
-          ? err.message
-          : 'Could not auto-read waybill. You can still type details manually.'
-      );
-    } finally {
-      setExtracting(false);
-    }
-  };
+  const [processing, setProcessing] = useState(false);
 
   const handleFileChange = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    setProcessing(true);
     try {
       const compressed = await compressImageFile(
         files[0],
@@ -76,10 +51,10 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
         waybillPhotos.length + 1
       );
       setWaybillPhotos((prev) => [...prev, compressed]);
-      await runWaybillOcr(compressed);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Failed to process waybill photo.');
     } finally {
+      setProcessing(false);
       if (cameraInputRef.current) cameraInputRef.current.value = '';
       if (galleryInputRef.current) galleryInputRef.current.value = '';
     }
@@ -91,12 +66,7 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
       onError('Please snap a photo of the Waybill first.');
       return;
     }
-    onSubmit({
-      waybillPhotos,
-      parcelPhotos,
-      courier_name: courierName.trim(),
-      tracking_number: trackingNumber.trim(),
-    });
+    onSubmit({ waybillPhotos, parcelPhotos });
   };
 
   return (
@@ -145,8 +115,8 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
           )}
 
           <PhotoCaptureGroup
-            title="1. Opened Parcel (optional)"
-            subtitle="Front photo of the open parcel before sealing"
+            title="1. Parcel Outside (optional)"
+            subtitle="Photo of the sealed parcel from outside"
             category="CARTON"
             photos={parcelPhotos}
             requiredLabel="Optional"
@@ -176,7 +146,7 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
-              disabled={extracting || busy}
+              disabled={processing || busy}
               className="flex-1 min-h-[54px] rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 disabled:opacity-60 inline-flex items-center justify-center gap-2 px-4"
             >
               <Camera className="w-5 h-5" />
@@ -185,7 +155,7 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
             <button
               type="button"
               onClick={() => galleryInputRef.current?.click()}
-              disabled={extracting || busy}
+              disabled={processing || busy}
               aria-label="Upload waybill from gallery"
               className="min-h-[54px] px-3.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center gap-1.5 text-xs font-semibold"
             >
@@ -224,60 +194,14 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
             </div>
           )}
 
-          {extracting && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold">
-              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span>Reading courier &amp; tracking number with Gemini...</span>
-            </div>
-          )}
-
-          <div className="space-y-3 pt-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                Extracted Waybill Details
-              </span>
-              {waybillPhotos.length > 0 && !extracting && (
-                <button
-                  type="button"
-                  onClick={() => runWaybillOcr(waybillPhotos[waybillPhotos.length - 1])}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Re-scan AI</span>
-                </button>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Courier Name
-              </label>
-              <input
-                type="text"
-                value={courierName}
-                onChange={(e) => setCourierName(e.target.value)}
-                placeholder="e.g. J&T Express, DHL, PosLaju"
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tracking Number
-              </label>
-              <input
-                type="text"
-                value={trackingNumber}
-                onChange={(e) => setTrackingNumber(e.target.value)}
-                placeholder="AWB / Tracking No."
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
+          <p className="text-xs text-slate-500">
+            Just snap the waybill. AI reads the courier &amp; tracking no. in the background
+            after you tap the button below.
+          </p>
 
           <button
             type="submit"
-            disabled={busy || extracting || waybillPhotos.length === 0}
+            disabled={busy || processing || waybillPhotos.length === 0}
             className="w-full min-h-[56px] rounded-2xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 inline-flex items-center justify-center gap-2 shadow-md"
           >
             {submitting ? (
@@ -285,7 +209,7 @@ export const WaybillCaptureModal: React.FC<WaybillCaptureModalProps> = ({
             ) : (
               <CheckCircle2 className="w-5 h-5" />
             )}
-            <span>{submitting ? 'Saving & Preparing Share...' : submitLabel}</span>
+            <span>{submitting ? 'Sending...' : submitLabel}</span>
           </button>
 
           {onDelete && (

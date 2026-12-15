@@ -149,6 +149,22 @@ export async function completePendingOrderInBackend(params: {
   });
 }
 
+export async function updateTrackingInBackend(params: {
+  appsScriptUrl: string;
+  rowIndex: number;
+  do_number: string;
+  courier_name: string;
+  tracking_number: string;
+}): Promise<ApiBaseResponse & { do_number: string }> {
+  return postToAppsScript<ApiBaseResponse & { do_number: string }>(params.appsScriptUrl, {
+    action: 'update_tracking',
+    rowIndex: params.rowIndex,
+    do_number: params.do_number,
+    courier_name: params.courier_name,
+    tracking_number: params.tracking_number,
+  });
+}
+
 export async function deleteOrderInBackend(params: {
   appsScriptUrl: string;
   order: PendingOrder;

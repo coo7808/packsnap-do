@@ -16,6 +16,7 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [checkAttention, setCheckAttention] = useState(0);
+  const [sendAttention, setSendAttention] = useState(0);
   const toastTimerRef = useRef<number | null>(null);
 
   const notify = useCallback(
@@ -66,6 +67,7 @@ export const App: React.FC = () => {
             settings={settings}
             onOpenSettings={() => setSettingsOpen(true)}
             onNotify={notify}
+            onAttentionCountChange={setSendAttention}
           />
         </div>
       </main>
@@ -109,6 +111,15 @@ export const App: React.FC = () => {
           >
             <Truck className="w-5 h-5" />
             <span>2. Waybill &amp; Send</span>
+            {sendAttention > 0 && (
+              <span
+                className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${
+                  activeTab === 'pending' ? 'bg-white text-blue-700' : 'bg-rose-600 text-white'
+                }`}
+              >
+                {sendAttention}
+              </span>
+            )}
           </button>
         </div>
       </nav>
