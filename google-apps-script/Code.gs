@@ -25,6 +25,10 @@ var DRIVE_FOLDER_ID = 'PASTE_YOUR_GOOGLE_DRIVE_FOLDER_ID_HERE';
 // 👇👇👇 PASTE YOUR GOOGLE SHEET ID HERE 👇👇👇
 var SPREADSHEET_ID = 'PASTE_YOUR_GOOGLE_SHEET_ID_HERE';
 
+// Photos of SENT orders are moved to Drive Trash this many days after sending.
+// (Sheet rows are kept. Pending orders are never touched.)
+var PHOTO_KEEP_DAYS = 60;
+
 // Sheet tab name (created automatically if it does not exist yet)
 var SHEET_NAME = 'Orders';
 
@@ -161,8 +165,9 @@ function findPendingRowIndex_(sheet, rowIndexHint, doNumber) {
 /**
  * Handles POST requests:
  * 1) action: "create_order" -> creates Drive folder, saves photos, appends Sheet row.
- * 2) action: "complete_waybill" -> saves waybill + opened-parcel photos to existing Drive folder, updates Sheet row to COMPLETED.
+ * 2) action: "complete_waybill" -> saves waybill + parcel-outside photos to existing Drive folder, updates Sheet row to COMPLETED.
  * 3) action: "delete_order" -> deletes a PENDING WAYBILL row and moves its Drive folder to Trash.
+ * 4) action: "update_tracking" -> corrects courier / tracking no. on an order.
  */
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -253,6 +258,29 @@ function doPost(e) {
         drive_folder_id: folder.getId(),
         drive_folder_url: folder.getUrl()
       });
+    }
+
+    if (action === 'update_tracking') {
+      // Fix courier / tracking no. on an order that was already marked sent.
+      var upDo = String(payload.do_number || '').trim();
+      var upRow = -1;
+      var upLast = sheet.getLastRow();
+      var upHint = Number(payload.rowIndex || 0);
+      if (upHint >= 2 && upHint <= upLast &&
+          String(sheet.getRange(upHint, 2).getValue() || '').trim() === upDo) {
+        upRow = upHint;
+      } else if (upLast >= 2) {
+        var upData = sheet.getRange(2, 1, upLast - 1, 2).getValues();
+        for (var u = upData.length - 1; u >= 0; u--) {
+          if (String(upData[u][1] || '').trim() === upDo) { upRow = u + 2; break; }
+        }
+      }
+      if (upRow === -1) {
+        return jsonResponse_({ ok: false, error: 'Could not find order: ' + upDo });
+      }
+      sheet.getRange(upRow, 9).setValue(String(payload.courier_name || ''));
+      sheet.getRange(upRow, 10).setValue(String(payload.tracking_number || ''));
+      return jsonResponse_({ ok: true, do_number: upDo });
     }
 
     if (action === 'delete_order') {
@@ -434,5 +462,70 @@ function doGet(e) {
       ok: false,
       error: err && err.message ? err.message : String(err)
     });
+  }
+}
+
+/**
+ * AUTO-CLEANUP: moves the photo folder of every SENT (COMPLETED) order older than
+ * PHOTO_KEEP_DAYS to Google Drive Trash. Drive empties Trash after 30 days.
+ * The Sheet row stays (DO, customer, items, courier, tracking no.); its Drive
+ * folder cells are replaced with a note so the row is not processed again.
+ * Runs once a day after you run setupAutoCleanup() one time.
+ */
+function cleanupOldPhotos() {
+  validateConfig_();
+  var sheet = getOrCreateSheet_();
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+
+  var rows = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
+  var cutoff = Date.now() - PHOTO_KEEP_DAYS * 24 * 60 * 60 * 1000;
+  var startedAt = Date.now();
+  var cleaned = 0;
+
+  for (var i = 0; i < rows.length; i++) {
+    // Apps Script stops after 6 minutes; leave the rest for tomorrow's run.
+    if (Date.now() - startedAt > 4.5 * 60 * 1000) break;
+
+    var row = rows[i];
+    var status = String(row[7] || '').trim().toUpperCase();
+    var folderId = String(row[10] || '').trim();
+    if (status !== 'COMPLETED' || !folderId) continue;
+
+    var sentAt = new Date(row[12] || row[0]).getTime();
+    if (!sentAt || isNaN(sentAt) || sentAt > cutoff) continue;
+
+    try {
+      DriveApp.getFolderById(folderId).setTrashed(true);
+    } catch (err) {
+      // Folder already gone.
+    }
+    sheet.getRange(i + 2, 11, 1, 2).setValues([[
+      '',
+      'Photos removed after ' + PHOTO_KEEP_DAYS + ' days'
+    ]]);
+    cleaned++;
+  }
+  return cleaned;
+}
+
+/** Run this ONCE from the Apps Script editor to turn on the daily cleanup (3-4 AM). */
+function setupAutoCleanup() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var t = 0; t < triggers.length; t++) {
+    if (triggers[t].getHandlerFunction() === 'cleanupOldPhotos') {
+      ScriptApp.deleteTrigger(triggers[t]);
+    }
+  }
+  ScriptApp.newTrigger('cleanupOldPhotos').timeBased().everyDays(1).atHour(3).create();
+}
+
+/** Run this to turn the daily cleanup OFF again. */
+function stopAutoCleanup() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var t = 0; t < triggers.length; t++) {
+    if (triggers[t].getHandlerFunction() === 'cleanupOldPhotos') {
+      ScriptApp.deleteTrigger(triggers[t]);
+    }
   }
 }
